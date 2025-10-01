@@ -1,0 +1,182 @@
+// This is your Prisma schema file for SQLite,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Org {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  settings  String?  // JSON as string for SQLite
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  users     User[]
+  customers Customer[]
+  tickets   Ticket[]
+  auditLogs AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  orgId       String
+  email       String   @unique
+  name        String
+  role        String   @default("HANDWERKER") // ADMIN, HANDWERKER, DISPATCHER
+  phone       String?
+  specialties String   // JSON array as string for SQLite
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  org           Org           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  assignedTickets Ticket[]    @relation("AssignedTickets")
+  appointments  Appointment[]
+  messages      Message[]
+  offers        Offer[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  phone     String
+  email     String?
+  address   String?
+  notes     String?
+  source    String?  @default("WEB") // WHATSAPP, WEB, TELEFON, EMAIL
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  org       Org        @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tickets   Ticket[]
+  messages  Message[]
+  offers    Offer[]
+
+  @@unique([orgId, phone])
+  @@map("customers")
+}
+
+model Ticket {
+  id                String   @id @default(cuid())
+  orgId             String
+  customerId        String
+  assignedUserId    String?
+  title             String
+  description       String
+  status            String   @default("NEU") // NEU, QUALIFIZIERT, TERMIN, ANGEBOT, ERLEDIGT
+  priority          String   @default("MITTEL") // NIEDRIG, MITTEL, HOCH, DRINGEND
+  category          String?
+  source            String   // WHATSAPP, WEB, TELEFON, EMAIL
+  estimatedDuration Int? // in minutes
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  org           Org           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedUser  User?         @relation("AssignedTickets", fields: [assignedUserId], references: [id])
+  appointments  Appointment[]
+  messages      Message[]
+  offers        Offer[]
+
+  @@map("tickets")
+}
+
+model Appointment {
+  id          String   @id @default(cuid())
+  ticketId    String
+  userId      String
+  scheduledAt DateTime
+  duration    Int // in minutes
+  status      String   @default("GEPLANT") // GEPLANT, BESTAETIGT, ABGESCHLOSSEN, ABGEBROCHEN
+  address     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@map("appointments")
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  ticketId   String
+  customerId String
+  userId     String?
+  content    String
+  type       String   // INBOUND, OUTBOUND
+  channel    String   // WHATSAPP, EMAIL, SMS, WEB, SYSTEM
+  status     String   @default("SENT") // SENT, DELIVERED, READ, FAILED
+  createdAt  DateTime @default(now())
+
+  // Relations
+  ticket   Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id])
+
+  @@map("messages")
+}
+
+model Offer {
+  id          String   @id @default(cuid())
+  ticketId    String
+  customerId  String
+  userId      String
+  title       String
+  description String
+  items       String   // JSON array as string for SQLite
+  totalAmount Decimal
+  validUntil  DateTime?
+  status      String   @default("DRAFT") // DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED
+  pdfPath     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@map("offers")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  orgId       String
+  userId      String?
+  entityType  String
+  entityId    String
+  action      String   // CREATE, UPDATE, DELETE
+  oldValues   String?  // JSON as string for SQLite
+  newValues   String?  // JSON as string for SQLite
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  org  Org   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
