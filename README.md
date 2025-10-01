@@ -419,4 +419,3 @@ npm run dev
 ## Lizenz
 
 MIT License - siehe [LICENSE](LICENSE) Datei für Details.
-
